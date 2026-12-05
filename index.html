@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>日々の帳</title>
+<title>土井家の支出</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;600;700&family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap">
 <style>
   :root {
@@ -24,6 +24,7 @@
     --critical: #a82e2e;
     --cat-1: #2a78d6; --cat-2: #eb6834; --cat-3: #1baf7a; --cat-4: #eda100;
     --cat-5: #e87ba4; --cat-6: #008300; --cat-7: #4a3aa7; --cat-8: #e34948;
+    --cat-9: #6b7a1f;
     --shadow: 0 1px 2px rgba(43,38,33,0.06), 0 8px 24px -16px rgba(43,38,33,0.35);
   }
   @media (prefers-color-scheme: dark) {
@@ -45,6 +46,7 @@
       --critical: #ec7372;
       --cat-1: #3987e5; --cat-2: #d95926; --cat-3: #199e70; --cat-4: #c98500;
       --cat-5: #d55181; --cat-6: #008300; --cat-7: #9085e9; --cat-8: #e66767;
+      --cat-9: #7a8a3a;
       --shadow: 0 1px 2px rgba(0,0,0,0.3), 0 8px 28px -14px rgba(0,0,0,0.6);
     }
   }
@@ -66,6 +68,7 @@
     --critical: #ec7372;
     --cat-1: #3987e5; --cat-2: #d95926; --cat-3: #199e70; --cat-4: #c98500;
     --cat-5: #d55181; --cat-6: #008300; --cat-7: #9085e9; --cat-8: #e66767;
+    --cat-9: #7a8a3a;
     --shadow: 0 1px 2px rgba(0,0,0,0.3), 0 8px 28px -14px rgba(0,0,0,0.6);
   }
 
@@ -368,7 +371,22 @@
   }
   @media (prefers-reduced-motion: reduce) { .hbar-fill { transition: none; } }
 
-  /* stacked monthly trend */
+  /* stacked monthly trend, year-over-year */
+  .trend-legend {
+    display: flex; gap: 16px;
+    margin-bottom: 10px;
+    font-size: 12px;
+    color: var(--ink-secondary);
+  }
+  .trend-legend-item { display: inline-flex; align-items: center; gap: 6px; }
+  .trend-legend-swatch {
+    width: 12px; height: 12px;
+    border-radius: 3px;
+    background: var(--ink-secondary);
+    flex: none;
+  }
+  .trend-legend-swatch.last-year { opacity: 0.4; }
+  .trend-legend-swatch.this-year { opacity: 1; }
   .trend-chart { display: flex; gap: 8px; align-items: stretch; }
   .trend-yaxis {
     display: flex; flex-direction: column; justify-content: space-between;
@@ -385,7 +403,7 @@
     height: 210px;
     display: flex;
     align-items: flex-end;
-    gap: 14px;
+    gap: 10px;
     padding-bottom: 22px;
     border-bottom: 1px solid var(--hairline-strong);
   }
@@ -396,15 +414,24 @@
     pointer-events: none;
   }
   .trend-gridlines div { border-top: 1px solid var(--hairline); }
-  .trend-col {
+  .trend-group {
     flex: 1;
     display: flex;
-    flex-direction: column-reverse;
+    align-items: flex-end;
+    gap: 3px;
     height: 100%;
     position: relative;
     min-width: 0;
   }
-  .trend-col.current .trend-month-label { font-weight: 700; color: var(--ink); }
+  .trend-group.current .trend-month-label { font-weight: 700; color: var(--ink); }
+  .trend-subcol {
+    flex: 1;
+    display: flex;
+    flex-direction: column-reverse;
+    height: 100%;
+    min-width: 0;
+  }
+  .trend-subcol.last-year { opacity: 0.4; }
   .trend-seg {
     width: 100%;
     margin-top: 2px;
@@ -520,7 +547,7 @@
 <div class="wrap">
   <header class="app-header">
     <div>
-      <h1>日々の帳</h1>
+      <h1>土井家の支出</h1>
       <p class="tagline">支出をたしかめる、まいにちの家計帳</p>
     </div>
     <div class="month-nav">
@@ -595,7 +622,7 @@
       <div id="breakdown-body"></div>
     </div>
     <div class="card" id="trend-card">
-      <h2>月別の推移（過去6か月）</h2>
+      <h2>月別の推移（前年と比較）</h2>
       <div id="trend-body"></div>
     </div>
   </section>
@@ -635,10 +662,11 @@
     { id: "food",      name: "食費",           varc: "--cat-1" },
     { id: "daily",     name: "日用品",         varc: "--cat-2" },
     { id: "transport", name: "交通費",         varc: "--cat-3" },
-    { id: "housing",   name: "住居・光熱",     varc: "--cat-4" },
+    { id: "housing",   name: "光熱費",         varc: "--cat-4" },
     { id: "fun",       name: "娯楽・趣味",     varc: "--cat-5" },
     { id: "health",    name: "医療・健康",     varc: "--cat-6" },
     { id: "edu",       name: "教育・自己啓発", varc: "--cat-7" },
+    { id: "mugi",      name: "ムギちゃん用品", varc: "--cat-9" },
     { id: "other",     name: "その他",         varc: "--cat-8" }
   ];
   var catById = {};
@@ -843,24 +871,68 @@
     return step * mag;
   }
 
+  var TREND_OFFSETS = [-3, -2, -1, 0, 1, 2];
+
+  function addMonths(y, m, delta) {
+    var total = y * 12 + m + delta;
+    return { y: Math.floor(total / 12), m: ((total % 12) + 12) % 12 };
+  }
+
+  function buildTrendSlot(offset) {
+    var thisYear = addMonths(viewYear, viewMonth, offset);
+    var lastYear = { y: thisYear.y - 1, m: thisYear.m };
+    return { thisYear: thisYear, lastYear: lastYear };
+  }
+
+  function renderTrendBar(col, ym, isCurrentYear) {
+    var breakdown = categoryBreakdown(ym.y, ym.m).filter(function (d) { return d.amount > 0; });
+    var monthSum = monthTotal(ym.y, ym.m);
+    var yearPrefix = ym.y + "年" + (ym.m + 1) + "月 ";
+
+    breakdown.forEach(function (d) {
+      var seg = document.createElement("div");
+      seg.className = "trend-seg";
+      var h = col.axisMax > 0 ? (d.amount / col.axisMax) * 100 : 0;
+      seg.style.height = h + "%";
+      seg.style.background = "var(" + d.cat.varc + ")";
+      var pct = monthSum > 0 ? Math.round((d.amount / monthSum) * 100) : 0;
+      var tipText = yearPrefix + (isCurrentYear ? "" : "（前年）") + d.cat.name + "：" + fmtYen(d.amount) + "（" + pct + "%）";
+      seg.addEventListener("mouseenter", function (e) { showTooltip(e.clientX, e.clientY, tipText); });
+      seg.addEventListener("mousemove", function (e) { showTooltip(e.clientX, e.clientY, tipText); });
+      seg.addEventListener("mouseleave", hideTooltip);
+      seg.tabIndex = 0;
+      seg.addEventListener("focus", function () {
+        var r = seg.getBoundingClientRect();
+        showTooltip(r.left + r.width / 2, r.top, tipText);
+      });
+      seg.addEventListener("blur", hideTooltip);
+      col.el.appendChild(seg);
+    });
+  }
+
   function renderTrend() {
     var body = document.getElementById("trend-body");
-    var months = [];
-    for (var i = 5; i >= 0; i--) {
-      var m = viewMonth - i, y = viewYear;
-      while (m < 0) { m += 12; y -= 1; }
-      months.push({ y: y, m: m });
-    }
-    var totals = months.map(function (mm) { return monthTotal(mm.y, mm.m); });
-    var maxTotal = Math.max.apply(null, totals);
+    var slots = TREND_OFFSETS.map(buildTrendSlot);
+
+    var allTotals = [];
+    slots.forEach(function (s) {
+      allTotals.push(monthTotal(s.thisYear.y, s.thisYear.m));
+      allTotals.push(monthTotal(s.lastYear.y, s.lastYear.m));
+    });
+    var maxTotal = Math.max.apply(null, allTotals);
     if (maxTotal === 0) {
       body.innerHTML = '<div class="empty-note">表示できる記録がまだありません。</div>';
       return;
     }
     var niceTop = niceMax(maxTotal);
     var axisMax = niceTop * 1.05;
-
     var ticks = [0, 0.25, 0.5, 0.75, 1].map(function (f) { return niceTop * f; });
+
+    var legend = document.createElement("div");
+    legend.className = "trend-legend";
+    legend.innerHTML =
+      '<span class="trend-legend-item"><span class="trend-legend-swatch this-year"></span>今年</span>' +
+      '<span class="trend-legend-item"><span class="trend-legend-swatch last-year"></span>昨年</span>';
 
     var wrap = document.createElement("div");
     wrap.className = "trend-chart";
@@ -881,43 +953,33 @@
     ticks.forEach(function () { grid.appendChild(document.createElement("div")); });
     plot.appendChild(grid);
 
-    months.forEach(function (mm, idx) {
-      var col = document.createElement("div");
-      col.className = "trend-col" + ((mm.y === viewYear && mm.m === viewMonth) ? " current" : "");
-      var breakdown = categoryBreakdown(mm.y, mm.m).filter(function (d) { return d.amount > 0; });
-      var monthSum = totals[idx];
+    slots.forEach(function (slot) {
+      var group = document.createElement("div");
+      group.className = "trend-group" + ((slot.thisYear.y === viewYear && slot.thisYear.m === viewMonth) ? " current" : "");
 
-      breakdown.forEach(function (d) {
-        var seg = document.createElement("div");
-        seg.className = "trend-seg";
-        var h = axisMax > 0 ? (d.amount / axisMax) * 100 : 0;
-        seg.style.height = h + "%";
-        seg.style.background = "var(" + d.cat.varc + ")";
-        var pct = monthSum > 0 ? Math.round((d.amount / monthSum) * 100) : 0;
-        var tipText = (mm.m + 1) + "月 " + d.cat.name + "：" + fmtYen(d.amount) + "（" + pct + "%）";
-        seg.addEventListener("mouseenter", function (e) { showTooltip(e.clientX, e.clientY, tipText); });
-        seg.addEventListener("mousemove", function (e) { showTooltip(e.clientX, e.clientY, tipText); });
-        seg.addEventListener("mouseleave", hideTooltip);
-        seg.tabIndex = 0;
-        seg.addEventListener("focus", function () {
-          var r = seg.getBoundingClientRect();
-          showTooltip(r.left + r.width / 2, r.top, tipText);
-        });
-        seg.addEventListener("blur", hideTooltip);
-        col.appendChild(seg);
-      });
+      var lastCol = document.createElement("div");
+      lastCol.className = "trend-subcol last-year";
+      var thisCol = document.createElement("div");
+      thisCol.className = "trend-subcol this-year";
+
+      renderTrendBar({ el: lastCol, axisMax: axisMax }, slot.lastYear, false);
+      renderTrendBar({ el: thisCol, axisMax: axisMax }, slot.thisYear, true);
+
+      group.appendChild(lastCol);
+      group.appendChild(thisCol);
 
       var label = document.createElement("div");
       label.className = "trend-month-label";
-      label.textContent = (mm.m + 1) + "月";
-      col.appendChild(label);
+      label.textContent = (slot.thisYear.m + 1) + "月";
+      group.appendChild(label);
 
-      plot.appendChild(col);
+      plot.appendChild(group);
     });
 
     wrap.appendChild(yaxis);
     wrap.appendChild(plot);
     body.innerHTML = "";
+    body.appendChild(legend);
     body.appendChild(wrap);
   }
 
@@ -1258,7 +1320,8 @@
       { id: "housing", words: ["電気", "電力", "ガス", "水道", "家賃", "管理費"] },
       { id: "fun", words: ["映画", "シネマ", "ゲーム", "カラオケ", "TSUTAYA", "ブックオフ", "遊園地"] },
       { id: "health", words: ["病院", "医院", "クリニック", "歯科", "調剤"] },
-      { id: "edu", words: ["教材", "スクール", "学習塾", "予備校", "書店"] }
+      { id: "edu", words: ["教材", "スクール", "学習塾", "予備校", "書店"] },
+      { id: "mugi", words: ["ペット", "ペットショップ", "動物病院", "どうぶつ病院", "トリミング"] }
     ];
 
     function guessCategory(text) {
